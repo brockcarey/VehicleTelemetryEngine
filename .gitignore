@@ -1,6 +1,8 @@
 /build/
 /cmake-build-*/
 /out/
+/data/road/
+/data/road.zip
 *.obj
 *.o
 *.exe
