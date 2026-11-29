@@ -5,6 +5,7 @@ project(VehicleTelemetryEngine VERSION 0.1.0 LANGUAGES CXX)
 add_executable(vte_engine
     src/main.cpp
     src/road/reader.cpp
+    src/thresholds/threshold_engine.cpp
 )
 
 target_include_directories(vte_engine PRIVATE include)
@@ -23,4 +24,11 @@ if(BUILD_TESTING)
     target_include_directories(road_reader_test PRIVATE include)
     target_compile_features(road_reader_test PRIVATE cxx_std_17)
     add_test(NAME road_reader COMMAND road_reader_test)
+    add_executable(threshold_engine_test
+        tests/unit/threshold_engine_test.cpp
+        src/thresholds/threshold_engine.cpp
+    )
+    target_include_directories(threshold_engine_test PRIVATE include)
+    target_compile_features(threshold_engine_test PRIVATE cxx_std_17)
+    add_test(NAME threshold_engine COMMAND threshold_engine_test)
 endif()
