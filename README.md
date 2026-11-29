@@ -39,3 +39,15 @@ paths are ignored by Git.
 
 The dataset providers request that users cite their paper; see the dataset
 page or `data/road/readme.md` for citation details.
+
+To stream a raw ROAD capture from the repository root, pass its path to the
+built executable (adjust the executable path for your CMake generator):
+
+```powershell
+.\build\Debug\vte_engine.exe .\data\road\ambient\ambient_dyno_reverse.log
+```
+
+The reader reports the number of CAN frames and skips ROAD's `FFF` placeholder
+records, which represent removed or anonymized messages rather than CAN
+frames. It reports malformed input and file errors. This only reads raw logs;
+decoded CSV signals and telemetry pipeline processing are not implemented yet.
