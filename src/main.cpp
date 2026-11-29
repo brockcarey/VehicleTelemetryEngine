@@ -25,7 +25,7 @@ int main(int argc, char* argv[])
     vte::routing::MessageRouter router;
     vte::faults::FaultDispatcher fault_dispatcher;
     vte::logging::TelemetryRingBuffer<vte::TelemetrySample, kLogCapacity> event_log;
-    vte::thresholds::ThresholdEngine threshold_engine;
+    vte::thresholds::ThresholdEngine threshold_engine{kLogCapacity};
 
     vte::TelemetryPipeline<kLogCapacity> pipeline{
         router,

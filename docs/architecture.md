@@ -23,8 +23,25 @@ defines the composition boundary used by the application entry point.
   with the baselines described in the project proposal.
 
 The proposal leaves several implementation details open, including hash map
-versus trie routing, heap priority direction, and the concurrency guarantees
-required by each API. Resolve those choices when defining the module contracts;
-the current headers are contract-only and do not assume them. Their method
-definitions and the `TelemetryPipeline::Process` implementation remain to be
-added. The entry point currently wires the components but does not ingest data.
+versus trie routing, heap priority direction, and concurrency guarantees.
+The routing, fault dispatch, and logging headers remain contract-only, and
+`TelemetryPipeline::Process` is not implemented. The entry point can read raw
+ROAD captures but does not send their frames through the pipeline.
+
+## Threshold engine
+
+`ThresholdEngine` preallocates an AVL node pool at construction. Each insert
+retains a sample, including exact duplicates; when full, it returns `Full`
+without changing the tree. Non-finite values are rejected as `InvalidValue`.
+Capacity is fixed for the lifetime of the engine, and insertions and queries
+do not allocate after construction. The engine is not thread-safe.
+
+`QueryRange` filters one signal by an inclusive, finite value range. It writes
+samples in ascending value, then timestamp order to a caller-provided array.
+`QueryResult` reports how many samples were written and how many matched; if
+the array is too small, its status is `BufferTooSmall`. Passing `nullptr` with
+zero capacity counts matches without writing them. Reversed or non-finite
+bounds and a null nonempty output buffer are reported as errors.
+
+Insertion takes O(log N); a range query takes O(log N + K), where K is the
+number of matching samples, including matches beyond the output capacity.
