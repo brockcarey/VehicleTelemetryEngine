@@ -1,4 +1,4 @@
-// Unit tests for the fault dispatcher (max-heap).
+// Unit tests for the fault dispatcher (min-heap, P0 = most critical).
 #include <cstdlib>
 #include <iostream>
 
@@ -37,11 +37,11 @@ int main()
     // Test 2: most critical comes out first
     {
         FaultDispatcher d;
-        d.Push(Make(100, 1, 1));   // info
-        d.Push(Make(200, 5, 2));   // critical (brake)
-        d.Push(Make(300, 3, 3));   // medium
-        d.Push(Make(400, 4, 4));   // high
-        d.Push(Make(500, 2, 5));   // low
+        d.Push(Make(100, 4, 1));   // P4 info
+        d.Push(Make(200, 0, 2));   // P0 critical (brake)
+        d.Push(Make(300, 2, 3));   // P2 medium
+        d.Push(Make(400, 1, 4));   // P1 high
+        d.Push(Make(500, 3, 5));   // P3 low
 
         std::uint32_t expected[] = {200, 400, 300, 500, 100};
         bool ok = true;
@@ -67,14 +67,15 @@ int main()
         Check(ok, "same priority: older fault first");
     }
 
-    // Test 4: the case that breaks the lecture's "while (j < n-1)" version
+    // Test 4: after deleting the root, the last child must still be compared
+    // (the case that breaks a "while (j < n-1)" loop)
     {
         FaultDispatcher d;
-        d.Push(Make(40, 4, 1));
-        d.Push(Make(30, 3, 2));
-        d.Push(Make(10, 1, 3));
-        (void)d.PopHighestPriority();  // removes 40
-        Check(d.PopHighestPriority()->code == 30, "heap stays correct after delete (40,30,10 case)");
+        d.Push(Make(10, 0, 1));
+        d.Push(Make(20, 1, 2));
+        d.Push(Make(30, 3, 3));
+        (void)d.PopHighestPriority();  // removes P0
+        Check(d.PopHighestPriority()->code == 20, "heap stays correct after delete (P0,P1,P3 case)");
     }
 
     // Test 5: random faults always come out in non-increasing priority
@@ -82,17 +83,17 @@ int main()
         FaultDispatcher d;
         std::srand(7);
         for (int i = 0; i < 3000; i++)
-            d.Push(Make(i, static_cast<std::uint8_t>(1 + std::rand() % 5), i));
+            d.Push(Make(i, static_cast<std::uint8_t>(std::rand() % 5), i));
         bool ok = true;
-        int last = 99;
+        int last = -1;
         while (!d.IsEmpty())
         {
             int p = d.PopHighestPriority()->priority;
-            if (p > last)
+            if (p < last)
                 ok = false;
             last = p;
         }
-        Check(ok, "3000 random faults come out sorted by priority");
+        Check(ok, "3000 random faults come out sorted by priority (P0 first)");
     }
 
     // Test 6: full heap drops new faults instead of growing

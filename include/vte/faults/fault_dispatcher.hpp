@@ -9,8 +9,9 @@
 namespace vte::faults
 {
 
-// Max-heap of fault events (Lecture 10).
-// The fault with the highest priority always comes out first.
+// Min-heap of fault events.
+// Priority P0 is the most critical (e.g. brake failure); larger numbers are less urgent.
+// The fault with the lowest priority number always comes out first.
 // If two faults have the same priority, the older one (smaller timestamp) comes first.
 // Storage is a fixed array, so nothing is allocated while the engine is running.
 class FaultDispatcher
@@ -21,7 +22,7 @@ public:
     // Inserts a fault. If the heap is full, the fault is dropped and counted.
     void Push(const FaultEvent& event);
 
-    // Removes and returns the most urgent fault, or std::nullopt if empty.
+    // Removes and returns the most critical fault, or std::nullopt if empty.
     [[nodiscard]] std::optional<FaultEvent> PopHighestPriority();
 
     [[nodiscard]] std::size_t Size() const noexcept { return n_; }
@@ -30,10 +31,10 @@ public:
     [[nodiscard]] std::size_t DroppedCount() const noexcept { return dropped_; }
 
 private:
-    // heap_[0] is not used. Root is heap_[1].
-    // Children of i: 2*i and 2*i+1. Parent of i: i/2.
-    std::array<FaultEvent, kCapacity + 1> heap_{};
-    std::size_t n_ = 0;        // number of faults (index of the last one)
+    // Root is heap_[0].
+    // Children of i: 2*i+1 and 2*i+2. Parent of i: (i-1)/2.
+    std::array<FaultEvent, kCapacity> heap_{};
+    std::size_t n_ = 0;        // number of faults in the heap
     std::size_t dropped_ = 0;  // faults rejected because the heap was full
 };
 

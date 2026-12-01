@@ -1,4 +1,5 @@
-// Benchmark: Max-Heap fault dispatcher vs. Unsorted Event Queue (baseline).
+// Benchmark: Min-Heap fault dispatcher vs. Unsorted Event Queue (baseline).
+// P0 is the most critical priority.
 //
 // The queue is kept at a fixed number of pending faults ("depth").
 // For each of 500,000 events: insert one fault, then remove the most urgent one.
@@ -30,7 +31,7 @@ struct UnsortedQueue
         {
             const FaultEvent& a = items[i];
             const FaultEvent& b = items[best];
-            if (a.priority > b.priority || (a.priority == b.priority && a.timestamp < b.timestamp))
+            if (a.priority < b.priority || (a.priority == b.priority && a.timestamp < b.timestamp))
                 best = i;
         }
         FaultEvent x = items[best];
@@ -40,15 +41,15 @@ struct UnsortedQueue
     }
 };
 
-// 60% Info, 25% Low, 10% Medium, 4% High, 1% Critical
+// 1% P0 Critical, 4% P1 High, 10% P2 Medium, 25% P3 Low, 60% P4 Info
 static std::uint8_t RandomPriority()
 {
     int r = std::rand() % 100;
-    if (r < 60) return 1;
-    if (r < 85) return 2;
-    if (r < 95) return 3;
-    if (r < 99) return 4;
-    return 5;
+    if (r < 1) return 0;
+    if (r < 5) return 1;
+    if (r < 15) return 2;
+    if (r < 40) return 3;
+    return 4;
 }
 
 int main(int argc, char** argv)
@@ -65,12 +66,12 @@ int main(int argc, char** argv)
     }
 
     std::cout << "Events: " << kEvents << "\n\n";
-    std::cout << "Depth    Max-Heap (ms)   Unsorted Queue (ms)   Speedup\n";
+    std::cout << "Depth    Min-Heap (ms)   Unsorted Queue (ms)   Speedup\n";
 
     const std::size_t depths[] = {64, 256, 1024, 4000};
     for (std::size_t depth : depths)
     {
-        // Max-Heap
+        // Min-Heap
         FaultDispatcher heap;
         for (std::size_t i = 0; i < depth; i++)
             heap.Push(events[i]);
