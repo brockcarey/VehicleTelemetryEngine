@@ -1,50 +1,53 @@
-// Benchmark: Min-Heap fault dispatcher vs. Unsorted Event Queue (baseline).
-// P0 is the most critical priority.
-//
-// The queue is kept at a fixed number of pending faults ("depth").
-// For each of 500,000 events: insert one fault, then remove the most urgent one.
+// Benchmark: Min-Heap vs. Unsorted Event Queue (baseline).
+// For each of 500,000 faults: insert one fault, then remove the most critical one.
+// "depth" = how many faults are already waiting in the queue.
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
-#include <vector>
 
 #include "vte/faults/fault_dispatcher.hpp"
 
+using namespace std;
 using vte::FaultEvent;
 using vte::faults::FaultDispatcher;
-using Clock = std::chrono::steady_clock;
+
+const int N = 500000;   // number of faults
 
 // ---------- Baseline: Unsorted Event Queue ----------
-// insert: O(1)    remove most urgent: O(n) linear search
+// Insert: O(1)   Remove most critical: O(n) linear search
 struct UnsortedQueue
 {
-    std::vector<FaultEvent> items;
+    FaultEvent items[FaultDispatcher::kCapacity + 1];
+    int n = 0;
 
-    explicit UnsortedQueue(std::size_t capacity) { items.reserve(capacity); }
-
-    void Push(const FaultEvent& e) { items.push_back(e); }
-
-    FaultEvent PopHighestPriority()
+    void Push(const FaultEvent& e)
     {
-        std::size_t best = 0;
-        for (std::size_t i = 1; i < items.size(); i++)
+        items[n] = e;
+        n++;
+    }
+
+    FaultEvent Pop()
+    {
+        int best = 0;
+        for (int i = 1; i < n; i++)
         {
-            const FaultEvent& a = items[i];
-            const FaultEvent& b = items[best];
-            if (a.priority < b.priority || (a.priority == b.priority && a.timestamp < b.timestamp))
+            bool morePriority = items[i].priority < items[best].priority;
+            bool sameButOlder = items[i].priority == items[best].priority &&
+                                items[i].timestamp < items[best].timestamp;
+            if (morePriority || sameButOlder)
                 best = i;
         }
         FaultEvent x = items[best];
-        items[best] = items.back();
-        items.pop_back();
+        items[best] = items[n - 1];   // fill the hole with the last fault
+        n--;
         return x;
     }
 };
 
-// 1% P0 Critical, 4% P1 High, 10% P2 Medium, 25% P3 Low, 60% P4 Info
-static std::uint8_t RandomPriority()
+// 1% P0, 4% P1, 10% P2, 25% P3, 60% P4
+int RandomPriority()
 {
-    int r = std::rand() % 100;
+    int r = rand() % 100;
     if (r < 1) return 0;
     if (r < 5) return 1;
     if (r < 15) return 2;
@@ -52,55 +55,62 @@ static std::uint8_t RandomPriority()
     return 4;
 }
 
-int main(int argc, char** argv)
-{
-    const std::size_t kEvents = (argc > 1) ? std::strtoul(argv[1], nullptr, 10) : 500000;
+FaultEvent faults[N];
+UnsortedQueue list;   // global because it is large
 
-    std::srand(42);
-    std::vector<FaultEvent> events(kEvents);
-    for (std::size_t i = 0; i < kEvents; i++)
+int main()
+{
+    srand(42);
+    for (int i = 0; i < N; i++)
     {
-        events[i].code = static_cast<std::uint32_t>(std::rand() % 0xFFFF);
-        events[i].priority = RandomPriority();
-        events[i].timestamp = i;
+        faults[i].code = rand() % 0xFFFF;
+        faults[i].priority = RandomPriority();
+        faults[i].timestamp = i;
     }
 
-    std::cout << "Events: " << kEvents << "\n\n";
-    std::cout << "Depth    Min-Heap (ms)   Unsorted Queue (ms)   Speedup\n";
+    cout << "Faults: " << N << endl << endl;
+    cout << "Depth\tMin-Heap (ms)\tUnsorted Queue (ms)\tSpeedup" << endl;
 
-    const std::size_t depths[] = {64, 256, 1024, 4000};
-    for (std::size_t depth : depths)
+    int depths[] = {64, 256, 1024, 4000};
+    for (int d = 0; d < 4; d++)
     {
-        // Min-Heap
+        int depth = depths[d];
+
+        // ----- Min-Heap -----
         FaultDispatcher heap;
-        for (std::size_t i = 0; i < depth; i++)
-            heap.Push(events[i]);
-        auto t0 = Clock::now();
-        std::uint64_t check1 = 0;
-        for (std::size_t i = 0; i < kEvents; i++)
-        {
-            heap.Push(events[i]);
-            check1 += heap.PopHighestPriority()->code;
-        }
-        auto t1 = Clock::now();
+        for (int i = 0; i < depth; i++)
+            heap.Push(faults[i]);
 
-        // Unsorted Event Queue
-        UnsortedQueue list(depth + 1);
-        for (std::size_t i = 0; i < depth; i++)
-            list.Push(events[i]);
-        auto t2 = Clock::now();
-        std::uint64_t check2 = 0;
-        for (std::size_t i = 0; i < kEvents; i++)
+        auto t0 = chrono::steady_clock::now();
+        long long sum1 = 0;
+        for (int i = 0; i < N; i++)
         {
-            list.Push(events[i]);
-            check2 += list.PopHighestPriority().code;
+            heap.Push(faults[i]);
+            sum1 += heap.PopHighestPriority()->code;
         }
-        auto t3 = Clock::now();
+        auto t1 = chrono::steady_clock::now();
 
-        double heapMs = std::chrono::duration<double, std::milli>(t1 - t0).count();
-        double listMs = std::chrono::duration<double, std::milli>(t3 - t2).count();
-        std::cout << depth << "\t " << heapMs << "\t\t " << listMs << "\t\t" << listMs / heapMs << "x"
-                  << (check1 == check2 ? "" : "   (MISMATCH!)") << "\n";
+        // ----- Unsorted Event Queue -----
+        list.n = 0;
+        for (int i = 0; i < depth; i++)
+            list.Push(faults[i]);
+
+        auto t2 = chrono::steady_clock::now();
+        long long sum2 = 0;
+        for (int i = 0; i < N; i++)
+        {
+            list.Push(faults[i]);
+            sum2 += list.Pop().code;
+        }
+        auto t3 = chrono::steady_clock::now();
+
+        double heapMs = chrono::duration<double, milli>(t1 - t0).count();
+        double listMs = chrono::duration<double, milli>(t3 - t2).count();
+
+        cout << depth << "\t" << heapMs << "\t\t" << listMs << "\t\t" << listMs / heapMs << "x";
+        if (sum1 != sum2)
+            cout << "   (MISMATCH!)";   // both must remove the same faults
+        cout << endl;
     }
     return 0;
 }

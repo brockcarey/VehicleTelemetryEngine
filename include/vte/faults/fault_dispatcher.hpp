@@ -1,7 +1,5 @@
 #pragma once
 
-#include <array>
-#include <cstddef>
 #include <optional>
 
 #include "vte/types.hpp"
@@ -9,33 +7,29 @@
 namespace vte::faults
 {
 
-// Min-heap of fault events.
-// Priority P0 is the most critical (e.g. brake failure); larger numbers are less urgent.
-// The fault with the lowest priority number always comes out first.
-// If two faults have the same priority, the older one (smaller timestamp) comes first.
-// Storage is a fixed array, so nothing is allocated while the engine is running.
+// Min-heap of faults. P0 is the most critical fault.
+// The root heap[0] is always the most critical fault.
+// Children of i: 2*i+1 and 2*i+2. Parent of i: (i-1)/2.
 class FaultDispatcher
 {
 public:
-    static constexpr std::size_t kCapacity = 4096;
+    static const int kCapacity = 4096;
 
-    // Inserts a fault. If the heap is full, the fault is dropped and counted.
+    // Add a fault to the heap.
     void Push(const FaultEvent& event);
 
-    // Removes and returns the most critical fault, or std::nullopt if empty.
-    [[nodiscard]] std::optional<FaultEvent> PopHighestPriority();
+    // Remove and return the most critical fault. Returns nothing if the heap is empty.
+    std::optional<FaultEvent> PopHighestPriority();
 
-    [[nodiscard]] std::size_t Size() const noexcept { return n_; }
-    [[nodiscard]] bool IsEmpty() const noexcept { return n_ == 0; }
-    [[nodiscard]] bool IsFull() const noexcept { return n_ == kCapacity; }
-    [[nodiscard]] std::size_t DroppedCount() const noexcept { return dropped_; }
+    int Size() const { return n; }
+    bool IsEmpty() const { return n == 0; }
+    bool IsFull() const { return n == kCapacity; }
+    int DroppedCount() const { return dropped; }
 
 private:
-    // Root is heap_[0].
-    // Children of i: 2*i+1 and 2*i+2. Parent of i: (i-1)/2.
-    std::array<FaultEvent, kCapacity> heap_{};
-    std::size_t n_ = 0;        // number of faults in the heap
-    std::size_t dropped_ = 0;  // faults rejected because the heap was full
+    FaultEvent heap[kCapacity];  // fixed size array, no new/delete
+    int n = 0;                   // number of faults in the heap
+    int dropped = 0;             // faults lost because the heap was full
 };
 
 } // namespace vte::faults

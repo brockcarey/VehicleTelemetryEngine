@@ -4,19 +4,24 @@
 
 #include "vte/faults/fault_dispatcher.hpp"
 
+using namespace std;
 using vte::FaultEvent;
 using vte::faults::FaultDispatcher;
 
-static int failures = 0;
+int failures = 0;
 
-static void Check(bool ok, const char* what)
+void Check(bool ok, const char* what)
 {
-    std::cout << (ok ? "  PASS  " : "  FAIL  ") << what << "\n";
-    if (!ok)
+    if (ok)
+        cout << "  PASS  " << what << endl;
+    else
+    {
+        cout << "  FAIL  " << what << endl;
         failures++;
+    }
 }
 
-static FaultEvent Make(std::uint32_t code, std::uint8_t priority, std::uint64_t time)
+FaultEvent Make(int code, int priority, int time)
 {
     FaultEvent e;
     e.code = code;
@@ -30,11 +35,11 @@ int main()
     // Test 1: empty heap
     {
         FaultDispatcher d;
-        Check(d.IsEmpty(), "new dispatcher is empty");
-        Check(!d.PopHighestPriority().has_value(), "pop on empty returns nothing");
+        Check(d.IsEmpty(), "new heap is empty");
+        Check(!d.PopHighestPriority(), "pop on empty heap returns nothing");
     }
 
-    // Test 2: most critical comes out first
+    // Test 2: most critical fault comes out first
     {
         FaultDispatcher d;
         d.Push(Make(100, 4, 1));   // P4 info
@@ -43,47 +48,47 @@ int main()
         d.Push(Make(400, 1, 4));   // P1 high
         d.Push(Make(500, 3, 5));   // P3 low
 
-        std::uint32_t expected[] = {200, 400, 300, 500, 100};
+        int expected[] = {200, 400, 300, 500, 100};
         bool ok = true;
-        for (std::uint32_t code : expected)
+        for (int k = 0; k < 5; k++)
         {
-            auto f = d.PopHighestPriority();
-            if (!f || f->code != code)
+            FaultEvent f = *d.PopHighestPriority();
+            if (f.code != expected[k])
                 ok = false;
         }
-        Check(ok, "faults come out in priority order");
-        Check(d.IsEmpty(), "dispatcher is empty after popping everything");
+        Check(ok, "faults come out in priority order (P0, P1, P2, P3, P4)");
+        Check(d.IsEmpty(), "heap is empty after popping everything");
     }
 
-    // Test 3: same priority -> older first
+    // Test 3: same priority -> older fault first
     {
         FaultDispatcher d;
         d.Push(Make(1, 3, 30));
         d.Push(Make(2, 3, 10));
         d.Push(Make(3, 3, 20));
-        bool ok = d.PopHighestPriority()->code == 2 &&
-                  d.PopHighestPriority()->code == 3 &&
-                  d.PopHighestPriority()->code == 1;
-        Check(ok, "same priority: older fault first");
+        int a = d.PopHighestPriority()->code;
+        int b = d.PopHighestPriority()->code;
+        int c = d.PopHighestPriority()->code;
+        Check(a == 2 && b == 3 && c == 1, "same priority: older fault first");
     }
 
-    // Test 4: after deleting the root, the last child must still be compared
-    // (the case that breaks a "while (j < n-1)" loop)
+    // Test 4: after deleting the root, the last child must still be checked
     {
         FaultDispatcher d;
         d.Push(Make(10, 0, 1));
         d.Push(Make(20, 1, 2));
         d.Push(Make(30, 3, 3));
-        (void)d.PopHighestPriority();  // removes P0
-        Check(d.PopHighestPriority()->code == 20, "heap stays correct after delete (P0,P1,P3 case)");
+        d.PopHighestPriority();    // removes P0
+        Check(d.PopHighestPriority()->code == 20, "heap stays correct after delete (P0, P1, P3 case)");
     }
 
-    // Test 5: random faults always come out in non-increasing priority
+    // Test 5: 3000 random faults come out sorted
     {
         FaultDispatcher d;
-        std::srand(7);
+        srand(7);
         for (int i = 0; i < 3000; i++)
-            d.Push(Make(i, static_cast<std::uint8_t>(std::rand() % 5), i));
+            d.Push(Make(i, rand() % 5, i));
+
         bool ok = true;
         int last = -1;
         while (!d.IsEmpty())
@@ -93,18 +98,23 @@ int main()
                 ok = false;
             last = p;
         }
-        Check(ok, "3000 random faults come out sorted by priority (P0 first)");
+        Check(ok, "3000 random faults come out sorted (P0 first)");
     }
 
-    // Test 6: full heap drops new faults instead of growing
+    // Test 6: full heap does not grow, extra faults are counted
     {
         FaultDispatcher d;
-        for (std::size_t i = 0; i < FaultDispatcher::kCapacity + 10; i++)
-            d.Push(Make(static_cast<std::uint32_t>(i), 1, i));
+        for (int i = 0; i < FaultDispatcher::kCapacity + 10; i++)
+            d.Push(Make(i, 1, i));
         Check(d.IsFull(), "heap is full at capacity");
         Check(d.DroppedCount() == 10, "extra faults are counted as dropped");
     }
 
-    std::cout << (failures == 0 ? "All tests passed\n" : "Some tests FAILED\n");
-    return failures == 0 ? 0 : 1;
+    if (failures == 0)
+    {
+        cout << "All tests passed" << endl;
+        return 0;
+    }
+    cout << "Some tests FAILED" << endl;
+    return 1;
 }
