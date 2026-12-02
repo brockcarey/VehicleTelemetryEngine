@@ -34,11 +34,3 @@ if(BUILD_TESTING)
     target_compile_features(test_fault_dispatcher PRIVATE cxx_std_17)
     add_test(NAME fault_dispatcher_unit COMMAND test_fault_dispatcher)
 endif()
-
-# Fault dispatcher benchmark (Member 2): run bench_fault_dispatcher [events]
-add_executable(bench_fault_dispatcher
-    benchmarks/bench_fault_dispatcher.cpp
-    src/faults/fault_dispatcher.cpp
-)
-target_include_directories(bench_fault_dispatcher PRIVATE include)
-target_compile_features(bench_fault_dispatcher PRIVATE cxx_std_17)
