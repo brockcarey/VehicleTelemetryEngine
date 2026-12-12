@@ -6,6 +6,9 @@ add_executable(vte_engine
     src/main.cpp
     src/road/reader.cpp
     src/logging/telemetry_ring_buffer.cpp
+    src/faults/fault_dispatcher.cpp
+    src/thresholds/threshold_engine.cpp
+    src/routing/message_router.cpp
 )
 
 target_include_directories(vte_engine PRIVATE include)
@@ -32,4 +35,28 @@ if(BUILD_TESTING)
     target_include_directories(telemetry_ring_buffer_test PRIVATE include)
     target_compile_features(telemetry_ring_buffer_test PRIVATE cxx_std_17)
     add_test(NAME telemetry_ring_buffer COMMAND telemetry_ring_buffer_test)
+    add_executable(test_fault_dispatcher
+        tests/unit/test_fault_dispatcher.cpp
+        src/faults/fault_dispatcher.cpp
+    )
+    target_include_directories(test_fault_dispatcher PRIVATE include)
+    target_compile_features(test_fault_dispatcher PRIVATE cxx_std_17)
+    add_test(NAME fault_dispatcher_unit COMMAND test_fault_dispatcher)
+    add_executable(threshold_engine_test
+        tests/unit/threshold_engine_test.cpp
+        src/thresholds/threshold_engine.cpp
+    )
+    target_include_directories(threshold_engine_test PRIVATE include)
+    target_compile_features(threshold_engine_test PRIVATE cxx_std_17)
+    add_test(NAME threshold_engine COMMAND threshold_engine_test)
+    add_executable(message_router_test
+        tests/unit/message_router_test.cpp
+        src/routing/message_router.cpp
+    )
+    target_include_directories(message_router_test PRIVATE include)
+    target_compile_features(message_router_test PRIVATE cxx_std_17)
+    add_test(NAME message_router COMMAND message_router_test)
+    add_executable(message_router_benchmark benchmarks/message_router_benchmark.cpp src/routing/message_router.cpp)
+    target_include_directories(message_router_benchmark PRIVATE include)
+    target_compile_features(message_router_benchmark PRIVATE cxx_std_17)
 endif()
