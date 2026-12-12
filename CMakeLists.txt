@@ -7,6 +7,7 @@ add_executable(vte_engine
     src/road/reader.cpp
     src/faults/fault_dispatcher.cpp
     src/thresholds/threshold_engine.cpp
+    src/routing/message_router.cpp
 )
 
 target_include_directories(vte_engine PRIVATE include)
@@ -39,4 +40,14 @@ if(BUILD_TESTING)
     target_include_directories(threshold_engine_test PRIVATE include)
     target_compile_features(threshold_engine_test PRIVATE cxx_std_17)
     add_test(NAME threshold_engine COMMAND threshold_engine_test)
+    add_executable(message_router_test
+        tests/unit/message_router_test.cpp
+        src/routing/message_router.cpp
+    )
+    target_include_directories(message_router_test PRIVATE include)
+    target_compile_features(message_router_test PRIVATE cxx_std_17)
+    add_test(NAME message_router COMMAND message_router_test)
+    add_executable(message_router_benchmark benchmarks/message_router_benchmark.cpp src/routing/message_router.cpp)
+    target_include_directories(message_router_benchmark PRIVATE include)
+    target_compile_features(message_router_benchmark PRIVATE cxx_std_17)
 endif()
