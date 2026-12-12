@@ -26,8 +26,9 @@ For single-configuration generators, the executable is at
 - `data/` — local datasets; generated or recorded data is not committed
 - `docs/architecture.md` — module responsibilities and design constraints
 
-The module headers define the initial API contracts. The entry point wires the
-modules, but their processing implementations are not yet included.
+The threshold module implements a preallocated AVL tree; the remaining module
+headers are initial API contracts. The entry point wires the modules, but the
+telemetry pipeline is not yet implemented.
 
 ## Dataset setup
 
