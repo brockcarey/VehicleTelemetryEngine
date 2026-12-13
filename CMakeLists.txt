@@ -67,3 +67,11 @@ if(BUILD_TESTING)
     target_include_directories(telemetry_ring_buffer_benchmark PRIVATE include)
     target_compile_features(telemetry_ring_buffer_benchmark PRIVATE cxx_std_17)
 endif()
+
+# Fault dispatcher benchmark (Member 2): run bench_fault_dispatcher
+add_executable(bench_fault_dispatcher
+    benchmarks/bench_fault_dispatcher.cpp
+    src/faults/fault_dispatcher.cpp
+)
+target_include_directories(bench_fault_dispatcher PRIVATE include)
+target_compile_features(bench_fault_dispatcher PRIVATE cxx_std_17)
