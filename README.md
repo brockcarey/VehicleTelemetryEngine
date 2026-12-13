@@ -7,10 +7,25 @@ prioritization, event logging, and threshold analysis.
 
 Build the entire project and run the comprehensive benchmark (all four implementations with ROAD dataset):
 
+**On Windows (with MinGW):**
 ```powershell
-cmake -S . -B build
+cmake -S . -B build -G "MinGW Makefiles"
 cmake --build build --config Release
 .\build\comprehensive_benchmark.exe
+```
+
+**On Windows (with Visual Studio):**
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022"
+cmake --build build --config Release
+.\build\Release\comprehensive_benchmark.exe
+```
+
+**On macOS or Linux:**
+```bash
+cmake -S . -B build
+cmake --build build --config Release
+./build/comprehensive_benchmark
 ```
 
 This single executable tests all four core modules:
@@ -23,10 +38,18 @@ Each module is benchmarked using the ROAD dataset (192,019 real CAN frames).
 
 ## Build and test
 
-Requires CMake 3.16 or newer and a C++17 compiler.
+Requires CMake 3.16 or newer and a C++17 compiler (GCC, Clang, or MSVC).
 
+**Windows (MinGW):**
 ```powershell
-cmake -S . -B build
+cmake -S . -B build -G "MinGW Makefiles"
+cmake --build build --config Release
+ctest --test-dir build --output-on-failure
+```
+
+**Windows (Visual Studio):**
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022"
 cmake --build build --config Release
 ctest --test-dir build --output-on-failure
 ```
