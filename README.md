@@ -17,6 +17,40 @@ ctest --test-dir build --output-on-failure
 For single-configuration generators, the executable is at
 `build/vte_engine.exe`.
 
+## Ring-buffer benchmark
+
+The ring-buffer benchmark processes 500,000 telemetry samples and compares the
+fixed-capacity ring buffer with a mutex-protected `std::deque` sliding window.
+It reports total execution time, throughput, p99 operation latency, runtime
+heap allocations, and improvement ratios.
+
+Build the benchmark target:
+
+```powershell
+cmake --build build --target telemetry_ring_buffer_benchmark
+```
+
+Run it with a multi-configuration generator:
+
+```powershell
+.\build\Debug\telemetry_ring_buffer_benchmark.exe
+```
+
+For a single-configuration generator:
+
+```powershell
+.\build\telemetry_ring_buffer_benchmark.exe
+```
+
+On macOS or Linux, use the corresponding executable path:
+
+```bash
+./build/telemetry_ring_buffer_benchmark
+```
+
+The benchmark is a single-threaded performance and allocation comparison. It
+does not by itself validate concurrent producer/consumer correctness.
+
 ## Project layout
 
 - `include/vte/` — public interfaces, grouped by engine module

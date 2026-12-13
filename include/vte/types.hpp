@@ -8,6 +8,7 @@ namespace vte
 
 struct CanFrame
 {
+    std::uint64_t timestamp{};
     std::uint32_t arbitration_id{};
     bool is_extended{};
     std::uint8_t payload_size{};

@@ -5,6 +5,7 @@ project(VehicleTelemetryEngine VERSION 0.1.0 LANGUAGES CXX)
 add_executable(vte_engine
     src/main.cpp
     src/road/reader.cpp
+    src/logging/telemetry_ring_buffer.cpp
     src/faults/fault_dispatcher.cpp
     src/thresholds/threshold_engine.cpp
     src/routing/message_router.cpp
@@ -26,6 +27,14 @@ if(BUILD_TESTING)
     target_include_directories(road_reader_test PRIVATE include)
     target_compile_features(road_reader_test PRIVATE cxx_std_17)
     add_test(NAME road_reader COMMAND road_reader_test)
+
+    add_executable(telemetry_ring_buffer_test
+        tests/unit/telemetry_ring_buffer_test.cpp
+        src/logging/telemetry_ring_buffer.cpp
+    )
+    target_include_directories(telemetry_ring_buffer_test PRIVATE include)
+    target_compile_features(telemetry_ring_buffer_test PRIVATE cxx_std_17)
+    add_test(NAME telemetry_ring_buffer COMMAND telemetry_ring_buffer_test)
     add_executable(test_fault_dispatcher
         tests/unit/test_fault_dispatcher.cpp
         src/faults/fault_dispatcher.cpp
@@ -50,4 +59,11 @@ if(BUILD_TESTING)
     add_executable(message_router_benchmark benchmarks/message_router_benchmark.cpp src/routing/message_router.cpp)
     target_include_directories(message_router_benchmark PRIVATE include)
     target_compile_features(message_router_benchmark PRIVATE cxx_std_17)
+
+    add_executable(telemetry_ring_buffer_benchmark
+        benchmarks/telemetry_ring_buffer_benchmark.cpp
+        src/logging/telemetry_ring_buffer.cpp
+    )
+    target_include_directories(telemetry_ring_buffer_benchmark PRIVATE include)
+    target_compile_features(telemetry_ring_buffer_benchmark PRIVATE cxx_std_17)
 endif()
