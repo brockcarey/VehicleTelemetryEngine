@@ -29,10 +29,10 @@ cmake --build build --config Release
 ```
 
 This single executable tests all four core modules:
-- **Threshold Engine** (AVL Tree) — Insert and range query performance
+- **Message Router** (Hash/Trie) — CAN frame routing by arbitration ID
 - **Fault Dispatcher** (Min-Heap) — Priority-based fault processing
 - **Ring Buffer** (Logging) — Fixed-capacity circular buffer for telemetry
-- **Message Router** (Hash/Trie) — CAN frame routing by arbitration ID
+- **Threshold Engine** (AVL Tree) — Insert and range query performance
 
 Each module is benchmarked using the ROAD dataset (192,019 real CAN frames).
 
