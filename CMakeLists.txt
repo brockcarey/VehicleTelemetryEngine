@@ -75,3 +75,12 @@ add_executable(bench_fault_dispatcher
 )
 target_include_directories(bench_fault_dispatcher PRIVATE include)
 target_compile_features(bench_fault_dispatcher PRIVATE cxx_std_17)
+
+# Threshold engine benchmark: run bench_threshold_engine
+add_executable(bench_threshold_engine
+    benchmarks/bench_threshold_engine.cpp
+    src/thresholds/threshold_engine.cpp
+    src/road/reader.cpp
+)
+target_include_directories(bench_threshold_engine PRIVATE include)
+target_compile_features(bench_threshold_engine PRIVATE cxx_std_17)
