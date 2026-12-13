@@ -4,6 +4,7 @@ project(VehicleTelemetryEngine VERSION 0.1.0 LANGUAGES CXX)
 
 add_executable(vte_engine
     src/main.cpp
+    src/pipeline.cpp
     src/road/reader.cpp
     src/logging/telemetry_ring_buffer.cpp
     src/faults/fault_dispatcher.cpp

@@ -33,13 +33,12 @@ int main(int argc, char* argv[])
         event_log,
         threshold_engine
     };
-    (void)pipeline;
 
     if (argc == 1)
     {
-        std::cout << "Usage: vte_engine [ROAD capture.log]\n"
-                     "Telemetry pipeline processing is not implemented yet.\n";
-        return 0;
+        std::cerr << "Error: Please provide a ROAD dataset file\n"
+                  << "Usage: vte_engine [ROAD capture.log]\n";
+        return 1;
     }
 
     std::ifstream input(argv[1]);
@@ -54,13 +53,22 @@ int main(int argc, char* argv[])
         vte::road::Reader reader(input);
         vte::road::Record record{};
         std::size_t frames = 0;
+        
+        // Process each CAN frame through the pipeline
         while (reader.Next(record))
         {
+            pipeline.Process(record.frame);
             ++frames;
         }
-        std::cout << "Read " << frames << " CAN frames; skipped "
-                  << reader.PlaceholderCount() << " ROAD placeholder records.\n"
-                  << "Telemetry pipeline processing is not implemented yet.\n";
+        
+        // Extract and report results
+        std::cout << "\n=== Pipeline Processing Complete ===\n"
+                  << "Frames processed: " << frames << '\n'
+                  << "ROAD placeholders skipped: " << reader.PlaceholderCount() << '\n'
+                  << "Telemetry samples logged: " << event_log.Size() << '\n'
+                  << "Faults dispatched: " << (fault_dispatcher.Size() + 
+                                               fault_dispatcher.DroppedCount()) << '\n'
+                  << "Faults dropped (overload): " << fault_dispatcher.DroppedCount() << '\n';
     }
     catch (const std::runtime_error& error)
     {
