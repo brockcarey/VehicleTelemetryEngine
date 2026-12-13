@@ -3,19 +3,21 @@
 namespace vte::faults
 {
 
-// Returns true if fault a is more critical than fault b.
-// Smaller priority number = more critical. If equal, the older fault wins.
+
+// Return morecritical fault: If a is more critical than b return true.
+// Smaller priority number is more critical. If they are equal, the older fault is more critical.
 static bool MoreCritical(const FaultEvent& a, const FaultEvent& b)
 {
-    if (a.priority != b.priority)
-        return a.priority < b.priority;
-    return a.timestamp < b.timestamp;
+    if(a.priority==b.priority)
+        return a.timestamp < b.timestamp;
+    return a.priority < b.priority;
 }
 
-// Insert: put the new fault at the end, then move it up
-// while it is more critical than its parent. O(log n)
+// Insert fault: insert the new fault at the the end, if this is more critical then move it up.
+// O(log n) 
 void FaultDispatcher::Push(const FaultEvent& event)
 {
+    // if the heap is full, we do not add the new fault. Then, increase dropped
     if (IsFull())
     {
         dropped++;
@@ -24,6 +26,8 @@ void FaultDispatcher::Push(const FaultEvent& event)
 
     int i = n;
     n++;
+    // (i-1)/ 2 parent index
+    // if heap is not full, add fault. Then, move down.
     while (i > 0 && MoreCritical(event, heap[(i - 1) / 2]))
     {
         heap[i] = heap[(i - 1) / 2];   // move parent down
@@ -32,8 +36,9 @@ void FaultDispatcher::Push(const FaultEvent& event)
     heap[i] = event;
 }
 
-// Delete: take the root, move the last fault to the root, then move it down
-// by swapping with its more critical child. O(log n)
+// Return the parent
+// Delete the root: Move the last fault to root, then if is less critical move it child.
+// O(logN)
 std::optional<FaultEvent> FaultDispatcher::PopHighestPriority()
 {
     if (IsEmpty())
@@ -43,12 +48,12 @@ std::optional<FaultEvent> FaultDispatcher::PopHighestPriority()
     n--;
     heap[0] = heap[n];        // last fault goes to the root
 
-    int i = 0;
-    int j = 2 * i + 1;        // left child
+    int i = 0;                // parent index
+    int j = 2 * i + 1;        // left child (2i+1)
     while (j < n)
     {
         if (j + 1 < n && MoreCritical(heap[j + 1], heap[j]))
-            j = j + 1;        // right child is more critical
+            j = j + 1;        // right child (2i+2) is more critical
 
         if (MoreCritical(heap[j], heap[i]))
         {
