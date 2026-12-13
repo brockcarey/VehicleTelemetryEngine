@@ -3,53 +3,69 @@
 A C++ engine scaffold for high-throughput vehicle telemetry routing, fault
 prioritization, event logging, and threshold analysis.
 
-## Build and run
+## Quick Start
+
+Build the entire project and run the comprehensive benchmark (all four implementations with ROAD dataset):
+
+```powershell
+cmake -S . -B build
+cmake --build build --config Release
+.\build\comprehensive_benchmark.exe
+```
+
+This single executable tests all four core modules:
+- **Threshold Engine** (AVL Tree) — Insert and range query performance
+- **Fault Dispatcher** (Min-Heap) — Priority-based fault processing
+- **Ring Buffer** (Logging) — Fixed-capacity circular buffer for telemetry
+- **Message Router** (Hash/Trie) — CAN frame routing by arbitration ID
+
+Each module is benchmarked using the ROAD dataset (192,019 real CAN frames).
+
+## Build and test
 
 Requires CMake 3.16 or newer and a C++17 compiler.
 
 ```powershell
 cmake -S . -B build
-cmake --build build
+cmake --build build --config Release
 ctest --test-dir build --output-on-failure
-.\build\Debug\vte_engine.exe
 ```
 
-For single-configuration generators, the executable is at
-`build/vte_engine.exe`.
+Run the main pipeline engine with a ROAD dataset:
 
-## Ring-buffer benchmark
+```powershell
+.\build\vte_engine.exe .\data\road\attacks\accelerator_attack_drive_1.log
+```
+
+## Available benchmarks
+
+### Comprehensive benchmark (all four implementations)
+
+```powershell
+.\build\comprehensive_benchmark.exe
+```
+
+Benchmarks all modules together with real ROAD automotive data, printing timing results and statistics for each implementation.
+
+### Individual benchmarks
+
+```powershell
+.\build\bench_threshold_engine.exe
+.\build\bench_fault_dispatcher.exe
+.\build\message_router_benchmark.exe
+.\build\telemetry_ring_buffer_benchmark.exe
+```
 
 The ring-buffer benchmark processes 500,000 telemetry samples and compares the
 fixed-capacity ring buffer with a mutex-protected `std::deque` sliding window.
 It reports total execution time, throughput, p99 operation latency, runtime
 heap allocations, and improvement ratios.
 
-Build the benchmark target:
+Build a specific benchmark target:
 
 ```powershell
 cmake --build build --target telemetry_ring_buffer_benchmark
 ```
-
-Run it with a multi-configuration generator:
-
-```powershell
-.\build\Debug\telemetry_ring_buffer_benchmark.exe
-```
-
-For a single-configuration generator:
-
-```powershell
-.\build\telemetry_ring_buffer_benchmark.exe
-```
-
-On macOS or Linux, use the corresponding executable path:
-
-```bash
-./build/telemetry_ring_buffer_benchmark
-```
-
-The benchmark is a single-threaded performance and allocation comparison. It
-does not by itself validate concurrent producer/consumer correctness.
 
 ## Project layout
 
@@ -79,7 +95,7 @@ To stream a raw ROAD capture from the repository root, pass its path to the
 built executable (adjust the executable path for your CMake generator):
 
 ```powershell
-.\build\Debug\vte_engine.exe .\data\road\ambient\ambient_dyno_reverse.log
+.\build\vte_engine.exe .\data\road\ambient\ambient_dyno_reverse.log
 ```
 
 The reader reports the number of CAN frames and skips ROAD's `FFF` placeholder
