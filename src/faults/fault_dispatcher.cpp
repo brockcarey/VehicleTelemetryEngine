@@ -27,7 +27,7 @@ void FaultDispatcher::Push(const FaultEvent& event)
     int i = n;
     n++;
     // (i-1)/ 2 parent index
-    // if heap is not full, add fault. Then, move down.
+    // Add the fault at the end. Then move it up while it is more critical than its parent.
     while (i > 0 && MoreCritical(event, heap[(i - 1) / 2]))
     {
         heap[i] = heap[(i - 1) / 2];   // move parent down
@@ -36,7 +36,7 @@ void FaultDispatcher::Push(const FaultEvent& event)
     heap[i] = event;
 }
 
-// Return the parent
+// Return the most critical fault (the root).
 // Delete the root: Move the last fault to root, then if is less critical move it child.
 // O(logN)
 std::optional<FaultEvent> FaultDispatcher::PopHighestPriority()
