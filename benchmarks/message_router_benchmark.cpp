@@ -22,7 +22,7 @@ void Handler(const vte::CanFrame& frame)
 int main(int argc, char* argv[])
 {
     const std::size_t frames_to_route =
-        argc > 1 ? static_cast<std::size_t>(std::strtoull(argv[1], nullptr, 10)) : 10'000'000u;
+        argc > 1 ? static_cast<std::size_t>(std::strtoull(argv[1], nullptr, 10)) : 1'000'000u;  // Reduced default for baseline comparison
 
     vte::routing::MessageRouter router;
     std::vector<std::uint32_t> routedIds;
