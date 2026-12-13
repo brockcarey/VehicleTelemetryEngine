@@ -59,4 +59,11 @@ if(BUILD_TESTING)
     add_executable(message_router_benchmark benchmarks/message_router_benchmark.cpp src/routing/message_router.cpp)
     target_include_directories(message_router_benchmark PRIVATE include)
     target_compile_features(message_router_benchmark PRIVATE cxx_std_17)
+
+    add_executable(telemetry_ring_buffer_benchmark
+        benchmarks/telemetry_ring_buffer_benchmark.cpp
+        src/logging/telemetry_ring_buffer.cpp
+    )
+    target_include_directories(telemetry_ring_buffer_benchmark PRIVATE include)
+    target_compile_features(telemetry_ring_buffer_benchmark PRIVATE cxx_std_17)
 endif()
