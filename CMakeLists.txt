@@ -4,6 +4,7 @@ project(VehicleTelemetryEngine VERSION 0.1.0 LANGUAGES CXX)
 
 add_executable(vte_engine
     src/main.cpp
+    src/pipeline.cpp
     src/road/reader.cpp
     src/logging/telemetry_ring_buffer.cpp
     src/faults/fault_dispatcher.cpp
@@ -22,7 +23,7 @@ endif()
 
 include(CTest)
 if(BUILD_TESTING)
-    add_test(NAME engine_smoke COMMAND vte_engine)
+    add_test(NAME engine_smoke COMMAND vte_engine "../data/road/attacks/accelerator_attack_drive_1.log")
     add_executable(road_reader_test tests/unit/road_reader_test.cpp src/road/reader.cpp)
     target_include_directories(road_reader_test PRIVATE include)
     target_compile_features(road_reader_test PRIVATE cxx_std_17)
