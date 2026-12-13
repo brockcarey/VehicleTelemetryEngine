@@ -70,12 +70,12 @@ struct ROADDataset
 };
 
 // ============================================================================
-// 1. THRESHOLD ENGINE BENCHMARK
+// 1. MESSAGE ROUTER BENCHMARK
 // ============================================================================
-void BenchmarkThresholdEngine(const ROADDataset& dataset)
+void BenchmarkMessageRouter(const ROADDataset& dataset)
 {
     cout << "\n" << string(70, '=') << "\n";
-    cout << "1. THRESHOLD ENGINE (AVL Tree) - ROAD Dataset\n";
+    cout << "1. MESSAGE ROUTER (Hash/Trie) - ROAD Dataset\n";
     cout << string(70, '=') << "\n";
 
     if (dataset.frames.empty())
@@ -84,45 +84,59 @@ void BenchmarkThresholdEngine(const ROADDataset& dataset)
         return;
     }
 
-    ThresholdEngine threshold(10000);
+    MessageRouter router;
     Timer timer;
 
-    // Insert all samples
-    cout << "Inserting " << dataset.frames.size() << " CAN frames...\n";
-    timer.Start();
+    // Extract unique CAN IDs and register routes
+    // Use a simple handler function
+    auto dummyHandler = [](const CanFrame&) {};
+    
+    set<uint32_t> uniqueIds;
     for (const auto& frame : dataset.frames)
     {
-        if (frame.payload_size >= 1)
+        uniqueIds.insert(frame.arbitration_id);
+    }
+
+    cout << "Registering " << uniqueIds.size() << " unique CAN IDs as routes...\n";
+    timer.Start();
+    for (const auto& id : uniqueIds)
+    {
+        // All IDs in ROAD dataset are standard (11-bit), not extended
+        try
         {
-            TelemetrySample sample;
-            sample.signal_id = frame.arbitration_id;
-            sample.value = -40.0 + (frame.payload[0] * 1.0);
-            sample.timestamp = frame.timestamp;
-            (void)threshold.Insert(sample);
+            router.Register(id, false, dummyHandler);
+        }
+        catch (const exception&)
+        {
+            // Skip if registration fails (e.g., capacity full)
         }
     }
-    double insertTime = timer.ElapsedMs();
+    double registerTime = timer.ElapsedMs();
 
-    // Query ranges
-    cout << "Performing range queries...\n";
+    // Dispatch CAN frames through router
+    cout << "Dispatching " << dataset.frames.size() << " CAN frames...\n";
     timer.Start();
-    TelemetrySample outputBuffer[1000];
-    int totalMatched = 0;
-    int queryCount = 100;
-    for (int i = 0; i < queryCount; i++)
+    int dispatchCount = 0;
+    for (const auto& frame : dataset.frames)
     {
-        auto result = threshold.QueryRange(0x100, 50.0, 100.0, 
-                                          outputBuffer, 1000);
-        totalMatched += result.matched;
+        // Note: Dispatch requires a valid handler, so we set a default
+        if (router.Dispatch(frame) != MessageRouter::Match::None)
+        {
+            dispatchCount++;
+        }
     }
-    double queryTime = timer.ElapsedMs();
+    double dispatchTime = timer.ElapsedMs();
 
+    const auto& stats = router.GetStats();
     cout << "Results:\n";
-    cout << "  Insertion time: " << insertTime << " ms\n";
-    cout << "  " << queryCount << " queries time: " << queryTime << " ms\n";
-    cout << "  Avg time per query: " << (queryTime / queryCount) << " ms\n";
-    cout << "  Total matches found: " << totalMatched << "\n";
-    cout << "  Tree height: " << threshold.Height() << "\n";
+    cout << "  Unique CAN IDs registered: " << router.ExactRouteCount() << "\n";
+    cout << "  Registration time: " << registerTime << " ms\n";
+    cout << "  Total dispatches: " << dispatchCount << "\n";
+    cout << "  Dispatch time: " << dispatchTime << " ms\n";
+    cout << "  Avg time per dispatch: " << (dispatchTime / max(1, dispatchCount)) << " ms\n";
+    cout << "  Exact matches: " << stats.exact << "\n";
+    cout << "  Prefix matches: " << stats.prefix << "\n";
+    cout << "  Unrouted: " << stats.unrouted << "\n";
 }
 
 // ============================================================================
@@ -247,12 +261,12 @@ void BenchmarkRingBuffer(const ROADDataset& dataset)
 }
 
 // ============================================================================
-// 4. MESSAGE ROUTER BENCHMARK
+// 4. THRESHOLD ENGINE BENCHMARK
 // ============================================================================
-void BenchmarkMessageRouter(const ROADDataset& dataset)
+void BenchmarkThresholdEngine(const ROADDataset& dataset)
 {
     cout << "\n" << string(70, '=') << "\n";
-    cout << "4. MESSAGE ROUTER (Hash/Trie) - ROAD Dataset\n";
+    cout << "4. THRESHOLD ENGINE (AVL Tree) - ROAD Dataset\n";
     cout << string(70, '=') << "\n";
 
     if (dataset.frames.empty())
@@ -261,59 +275,45 @@ void BenchmarkMessageRouter(const ROADDataset& dataset)
         return;
     }
 
-    MessageRouter router;
+    ThresholdEngine threshold(10000);
     Timer timer;
 
-    // Extract unique CAN IDs and register routes
-    // Use a simple handler function
-    auto dummyHandler = [](const CanFrame&) {};
-    
-    set<uint32_t> uniqueIds;
+    // Insert all samples
+    cout << "Inserting " << dataset.frames.size() << " CAN frames...\n";
+    timer.Start();
     for (const auto& frame : dataset.frames)
     {
-        uniqueIds.insert(frame.arbitration_id);
+        if (frame.payload_size >= 1)
+        {
+            TelemetrySample sample;
+            sample.signal_id = frame.arbitration_id;
+            sample.value = -40.0 + (frame.payload[0] * 1.0);
+            sample.timestamp = frame.timestamp;
+            (void)threshold.Insert(sample);
+        }
     }
+    double insertTime = timer.ElapsedMs();
 
-    cout << "Registering " << uniqueIds.size() << " unique CAN IDs as routes...\n";
+    // Query ranges
+    cout << "Performing range queries...\n";
     timer.Start();
-    for (const auto& id : uniqueIds)
+    TelemetrySample outputBuffer[1000];
+    int totalMatched = 0;
+    int queryCount = 100;
+    for (int i = 0; i < queryCount; i++)
     {
-        // All IDs in ROAD dataset are standard (11-bit), not extended
-        try
-        {
-            router.Register(id, false, dummyHandler);
-        }
-        catch (const exception&)
-        {
-            // Skip if registration fails (e.g., capacity full)
-        }
+        auto result = threshold.QueryRange(0x100, 50.0, 100.0, 
+                                          outputBuffer, 1000);
+        totalMatched += result.matched;
     }
-    double registerTime = timer.ElapsedMs();
+    double queryTime = timer.ElapsedMs();
 
-    // Dispatch CAN frames through router
-    cout << "Dispatching " << dataset.frames.size() << " CAN frames...\n";
-    timer.Start();
-    int dispatchCount = 0;
-    for (const auto& frame : dataset.frames)
-    {
-        // Note: Dispatch requires a valid handler, so we set a default
-        if (router.Dispatch(frame) != MessageRouter::Match::None)
-        {
-            dispatchCount++;
-        }
-    }
-    double dispatchTime = timer.ElapsedMs();
-
-    const auto& stats = router.GetStats();
     cout << "Results:\n";
-    cout << "  Unique CAN IDs registered: " << router.ExactRouteCount() << "\n";
-    cout << "  Registration time: " << registerTime << " ms\n";
-    cout << "  Total dispatches: " << dispatchCount << "\n";
-    cout << "  Dispatch time: " << dispatchTime << " ms\n";
-    cout << "  Avg time per dispatch: " << (dispatchTime / max(1, dispatchCount)) << " ms\n";
-    cout << "  Exact matches: " << stats.exact << "\n";
-    cout << "  Prefix matches: " << stats.prefix << "\n";
-    cout << "  Unrouted: " << stats.unrouted << "\n";
+    cout << "  Insertion time: " << insertTime << " ms\n";
+    cout << "  " << queryCount << " queries time: " << queryTime << " ms\n";
+    cout << "  Avg time per query: " << (queryTime / queryCount) << " ms\n";
+    cout << "  Total matches found: " << totalMatched << "\n";
+    cout << "  Tree height: " << threshold.Height() << "\n";
 }
 
 // ============================================================================
@@ -343,11 +343,11 @@ int main(int argc, char* argv[])
 
     cout << "Successfully loaded " << dataset.frames.size() << " CAN frames\n";
 
-    // Run all benchmarks
-    BenchmarkThresholdEngine(dataset);
+    // Run all benchmarks in order: MessageRouter, FaultDispatcher, RingBuffer, ThresholdEngine
+    BenchmarkMessageRouter(dataset);
     BenchmarkFaultDispatcher(dataset);
     BenchmarkRingBuffer(dataset);
-    BenchmarkMessageRouter(dataset);
+    BenchmarkThresholdEngine(dataset);
 
     cout << "\n" << string(70, '=') << "\n";
     cout << "COMPREHENSIVE BENCHMARK COMPLETE\n";
