@@ -85,3 +85,15 @@ add_executable(bench_threshold_engine
 )
 target_include_directories(bench_threshold_engine PRIVATE include)
 target_compile_features(bench_threshold_engine PRIVATE cxx_std_17)
+
+# Comprehensive benchmark: all implementations with ROAD data
+add_executable(comprehensive_benchmark
+    benchmarks/comprehensive_benchmark.cpp
+    src/thresholds/threshold_engine.cpp
+    src/faults/fault_dispatcher.cpp
+    src/routing/message_router.cpp
+    src/road/reader.cpp
+    src/logging/telemetry_ring_buffer.cpp
+)
+target_include_directories(comprehensive_benchmark PRIVATE include)
+target_compile_features(comprehensive_benchmark PRIVATE cxx_std_17)

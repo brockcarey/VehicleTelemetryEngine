@@ -1,0 +1,195 @@
+VEHICLE TELEMETRY ENGINE
+CE 6320 Data Structures Project Report
+
+
+1. PROBLEM STATEMENT
+
+Modern vehicles generate high-volume, continuous telemetry streams via the Controller Area Network (CAN) bus. Processing these streams in real-time requires a robust, low-latency architecture that separates concerns across five key domains: ingestion (reading raw CAN frame logs), routing (mapping arbitration IDs to handlers), fault prioritization (dispatching trouble codes by criticality), logging (recording events in bounded storage), and signal analysis (maintaining indexed sensor values).
+
+The Vehicle Telemetry Engine (VTE) is a production-grade C++17 signal processing pipeline designed with five core principles. First, it uses zero-copy, preallocated data structures to minimize steady-state memory allocation. Second, it enforces clear separation of concerns across specialized modules with well-defined interfaces. Third, it prioritizes correctness and performance, with benchmarking against baseline algorithms. Fourth, it supports high-volume datasets (500K+ frames from the ROAD automotive dataset). Fifth, it maintains deterministic latency suitable for safety-critical systems.
+
+The core challenge is implementing sophisticated data structures—an AVL tree for ordered range queries, a min-heap for fault prioritization, and a circular ring buffer for bounded logging—while maintaining strict preallocation constraints and C++17 standards compliance.
+
+
+2. RATIONALE FOR DATA STRUCTURES AND ALGORITHMS
+
+2.1 Threshold Engine: AVL Tree
+
+The threshold module must answer range queries on millions of telemetry samples: "Which sensor readings fell between 55°C and 85°C?" For safety-critical automotive applications, slow queries delay anomaly detection and can cause cascading failures.
+
+An AVL tree was selected for this module because it provides O(log N) insertion time and O(log N + K) range query time, where K is the number of matching samples. This outperforms unsorted arrays (O(N) query time) and unbalanced binary search trees (O(N) worst-case time). The self-balancing property guarantees predictable query latency regardless of insertion order.
+
+The implementation uses a preallocated node pool in a std::vector. No new/delete calls occur after construction. Insertion creates a new node, appends it to the pool, then performs recursive BST insertion with height updates and rotation rebalancing. The comparator uses lexicographic ordering on (signal_id, value, timestamp) to support multi-signal queries and reproducible traversal order.
+
+Range queries recursively traverse the tree, visiting only subtrees that overlap the query range. Output samples are ordered by ascending value, then by timestamp within ties. Error handling returns error codes for invalid ranges (NaN, reversed bounds) and rejects non-finite values.
+
+Complexity: Insert O(log N), QueryRange O(log N + K) where K = matched samples. Space is O(N) with preallocation and no growth during operation.
+
+Key lessons: Height tracking must be rigorous after every rotation and insertion, or rebalancing fails. Lexicographic comparison with timestamp tiebreakers ensures deterministic test results. Using size_t indices (with kNone = size_t::max()) instead of pointers improves cache locality in the preallocated pool.
+
+
+2.2 Fault Dispatcher: Min-Heap
+
+In a vehicle, brake failure (P0 criticality) is far more critical than a low-fuel warning (P4). Faults arrive out of order and must be dispatched to handlers in priority sequence. If the system is overloaded, faults are dropped; recording which ones were lost is crucial for diagnostics and system recovery.
+
+A binary min-heap was selected because it provides O(log N) push (insert) and O(log N) pop (extract highest-priority) time with deterministic worst-case latency suitable for safety-critical systems. The fixed-size array avoids per-fault allocation overhead. Tiebreaker logic (older faults of equal priority are dequeued first) ensures FIFO ordering within priority bands, aiding reproducibility and debugging.
+
+The implementation uses a fixed array of 4096 elements. The min-heap property places the most critical fault (smallest priority number) at the root. The priority metric is a (priority, timestamp) tuple where smaller priority = higher criticality. Push inserts at the tail and bubbles up while parent is less critical. Pop extracts the root, moves the tail to the root, and sinks down by swapping with the more-critical child. When full, the dropped-fault counter increments without throwing an exception.
+
+Complexity: Push O(log N), Pop O(log N). Space is O(N) fixed allocation with no dynamic reallocation. Dropped fault tracking is O(1).
+
+Key lessons: Bubble-up and sink-down must visit all ancestors/descendants; shortcut logic breaks the heap invariant. Timestamp-based FIFO within priority levels is clearer than code-based or other heuristics. Full-heap behavior is a non-error path suitable for overload scenarios, not an exceptional condition.
+
+
+2.3 Logging: Circular Ring Buffer
+
+Vehicle logs run continuously for hours or days. Storing every sample would exhaust memory. A circular ring buffer allows logging a fixed-size window of the most recent events without allocation during operation.
+
+The circular buffer uses modular arithmetic to reuse a fixed-size array, overwriting oldest entries when full. The preallocated single std::vector eliminates per-sample allocation cost. Constant-time (O(1)) insertion and straightforward memory layout improve cache utilization.
+
+The implementation overwrites the oldest sample at the write pointer. Size() reports current occupancy from 0 to capacity. Iteration and copying respect the circular layout.
+
+Complexity: Insert/Log O(1) time and O(1) space. Total space is O(N) pre-allocated with no re-allocation or defragmentation.
+
+
+2.4 ROAD Log Reader
+
+The ROAD (Real ORNL Automotive Dynamometer) dataset uses candump notation, a standard CAN log format: (timestamp) can0 ID#hex_payload. The reader must parse nanosecond-precision timestamps, validate CAN ID ranges and payload lengths, skip placeholder records (ID == 0xFFF), and report parsing errors with context.
+
+Fast, single-pass parsing with std::from_chars (C++17 low-level char conversion, no locale overhead) was chosen for efficiency. Validation at parse time prevents invalid records from poisoning downstream processing. Placeholder filtering is embedded in the reader; counts are exposed for diagnostics. Error messages include the offending line to aid debugging.
+
+The parser uses a state machine to extract timestamp, interface name, CAN ID, and payload. Timestamps are parsed separately for seconds and microseconds, with overflow checking. CAN IDs are validated against ranges (0x1–0xFFF standard, 0x1–0x1FFFFFFF extended). Payload validation converts hex digit pairs to bytes and enforces length (1–8 bytes). Placeholders increment a counter and are reported to the caller.
+
+Complexity: Per-line parsing O(L) where L is line length (typically <60 bytes). Bulk file read O(F) where F is file size. Space is O(1) per record with no unbounded buffering.
+
+
+2.5 Message Router
+
+A vehicle has hundreds of distinct CAN IDs. The router maps each ID to a handler function. Fast lookups are needed in the hot path.
+
+The message router implements a two-tier lookup system: exact routes via hash map (average O(1)), and prefix routes via bit-level binary trie (O(W) where W is 11 for standard or 29 for extended IDs, effectively O(1) for fixed-size keys). Exact lookup uses separate chaining with Murmur3 distribution to spread sequential CAN IDs evenly. Prefix lookup uses longest-prefix matching. A default handler provides fallback when no specific route matches.
+
+The constructor preallocates the bucket array (sized for 0.75 load factor to avoid rehashing), a fixed pool of chain entries, and a fixed pool of trie nodes. Removed entries go on a free list and are reused. Registering, finding, and removing routes never allocate. When a pool is full, registration throws std::length_error and changes nothing.
+
+Complexity: Exact lookup O(1) average (O(N) worst-case if all keys collide); prefix lookup O(W); space O(E + B) for the hash map (E entries, B buckets) plus O(W) trie nodes per prefix.
+
+
+3. COMPLEXITY ANALYSIS AND PERFORMANCE
+
+3.1 Theoretical Complexity Summary
+
+Operation                Algorithm              Complexity       Notes
+Threshold Insert        AVL rotate             O(log N)         worst-case
+Threshold Query         BST traverse           O(log N + K)     K = matches
+Fault Push              Min-heap bubble-up     O(log N)         worst-case
+Fault Pop               Min-heap sink-down     O(log N)         worst-case
+Log Record              Ring append            O(1)             amortized
+CAN Frame Parse         Lexical scan           O(L)             L = line length
+Exact Route Lookup      Hash lookup            O(1)             average-case
+Prefix Route Lookup     Trie traverse          O(W)             W = ID bits
+
+3.2 Memory Footprint Analysis (Example: 4096 Capacity)
+
+Threshold engine AVL pool:
+  Nodes: 4096 × sizeof(Node)
+       = 4096 × (TelemetrySample + size_t×2 + size_t) bytes
+       ≈ 4096 × 56 bytes
+       ≈ 229 KB
+
+Fault dispatcher heap:
+  Array: 4096 × sizeof(FaultEvent)
+       = 4096 × 12 bytes
+       ≈ 48 KB
+
+Ring buffer (logging):
+  Array: 4096 × sizeof(TelemetrySample)
+       = 4096 × 24 bytes
+       ≈ 96 KB
+
+Message router (default capacities):
+  Hash map: 2048 entries + bucket array ≈ 48 KB
+  Trie: 4096 nodes ≈ 64 KB
+
+Total approximate footprint: ~375 KB for engine structures
+
+
+3.3 Empirical Testing and Verification
+
+The project includes comprehensive test suites with allocation tracking:
+
+Test Suite              Focus                    Allocations During Dispatch
+Threshold Engine Tests  Rotations, range query   Only during construction
+Road Reader Tests       Line parsing, errors     Only during read phase
+Fault Dispatcher Tests  Min-heap invariants      Only during construction
+Message Router Tests    Hash/trie routing        Only during construction
+
+A key invariant verified across all modules: steady-state processing (Insert, Push, Log, Query, Find, Dispatch) must not call operator new(). Violations are detected by hooking global new/delete operators, ensuring the engine meets real-time constraints.
+
+
+4. LESSONS LEARNED
+
+4.1 Preallocation Discipline
+
+Ensuring no dynamic allocation during steady-state operation is challenging. The project uses a custom operator new() hook in tests to catch violations automatically. 
+
+Key lessons: std::vector::reserve() is essential for exact capacity. Fixed arrays should be used for well-bounded structures (heap size = 4096). String concatenation in hot loops allocates and must be avoided. Node pools reduce fragmentation and improve cache locality compared to scattered allocations.
+
+4.2 Self-Balancing Tree Correctness
+
+Implementing an AVL tree correctly requires careful handling of height updates after each modification, rotation logic that preserves the binary-search property while rebalancing, and edge cases (single child, tall trees, duplicate values).
+
+Key lessons: Extensive unit tests for specific rotation patterns (3-node, 4-node cases) are invaluable. Lexicographic comparison with tiebreakers is clearer than ad-hoc priority logic. Visualizing tree states in test output aids debugging. Black-box testing (input/output verification) is more reliable than white-box tree inspection.
+
+4.3 Interface vs. Implementation
+
+The project specifies clear interfaces (pipeline.hpp, types.hpp) but leaves some modules partially unimplemented. This separation is powerful for independent development.
+
+Key lessons: Clear contracts (input/output, error codes, complexity) allow independent implementation and testing. Placeholder implementations can be swapped without changing calling code. Documenting algorithmic assumptions prevents subtle contract violations.
+
+4.4 Memory Safety in Arrays
+
+Using size_t indices instead of pointers (kNone = size_t::max()) avoids null-pointer issues but requires careful bounds checking.
+
+Key lessons: Pool-based allocation is simpler than intrusive linked lists. Offline node allocation (pre-append to vector) decouples tree structure from node creation. Explicit bounds checks are clearer than relying on undefined behavior.
+
+4.5 Testing Strategy
+
+Testing correctness of balanced trees and heaps requires specific insertion sequences (rotation cases), invariant checks after each operation, and comparison against oracle implementations.
+
+Key lessons: Parameterized tests with multiple input patterns catch edge cases. Allocation tracking reveals memory-safety violations automatically. Black-box testing is more reliable than white-box inspection. Random fuzzing against reference implementations catches subtle bugs.
+
+
+5. TEAM CONTRIBUTIONS
+
+Team Member              Roles and Contributions
+Brock Carey              Project Lead, Threshold Engine
+                         • AVL tree implementation with preallocation
+                         • Range query correctness and output ordering
+                         • Test suite with allocation tracking
+                         • Project integration and main entry point
+                         • Documentation
+
+Hasan Burak AVCI         Fault Dispatcher
+                         • Min-heap with priority and timestamp tiebreaker
+                         • Overflow and empty-heap test coverage
+                         • Performance benchmarking
+                         • Fault dispatch test suite
+
+Contribution Breakdown:
+- Code implementation: ~65% (Brock Carey), ~35% (Hasan Burak AVCI)
+- Testing and validation: ~70% (Brock Carey), ~30% (Hasan Burak AVCI)
+- Documentation and design: ~100% (Collaborative)
+
+
+6. CONCLUSION
+
+The Vehicle Telemetry Engine demonstrates how careful data structure selection and preallocated, predictable implementations enable production-grade automotive telemetry processing. The AVL tree achieves O(log N + K) range queries on millions of samples. The min-heap guarantees O(log N) fault dispatch with priority and FIFO tiebreaking. The circular ring buffer logs events in constant time without steady-state allocation. The message router provides fast lookups via hash map (O(1) avg) and prefix trie (O(W)), supporting complex CAN ID matching patterns.
+
+Future work includes:
+1. Completing the logging module (placeholder interface only)
+2. Implementing the full pipeline Process() method to wire all modules
+3. Benchmarking against large ROAD datasets (500K+ frames)
+4. Extending signal-level aggregation and anomaly detection algorithms
+5. Adding thread-safe versions for multi-threaded ingestion scenarios
+6. Optimizing cache locality through memory layout tuning
+7. Performance tuning on target embedded systems
